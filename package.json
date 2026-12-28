@@ -1,6 +1,6 @@
 {
   "name": "branch-reach",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Which secrets a worker reaches in CI when all it may do is push a branch",
   "type": "module",
   "bin": { "branch-reach": "cli.mjs" },

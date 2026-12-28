@@ -19,12 +19,12 @@ CI was set up when only people you trust could push. A leased worker can push to
 ## See what yours reaches
 
 ```bash
-npx github:chainwright/branch-reach#v0.1.1 path/to/repo
+npx github:chainwright/branch-reach#v0.2.0 path/to/repo
 ```
 
 This assumes `main` is protected. If it isn't, the worker can push there too, and the list below is the least of it.
 
-It reads the workflow files in that folder and prints each secret by name, the job that hands it over, and the checks that would lose a secret if the worker had a fork. Once installed it makes no requests, wants no token and runs none of your code: four short files and one dependency, `yaml`. Add `--branch agent/job-1` if the worker may push only that name, or `--json`.
+It reads the workflow files in that folder and prints each secret by name, the job that hands it over, and the checks that would lose a secret if the worker had a fork. Once installed it makes no requests, wants no token and runs none of your code: four short files and one dependency, `yaml`. Add `--branch agent/job-1` if the worker may push only that name, or `--json`. A workflow that lives in another repository is not read. It is listed with the secrets it is given.
 
 ```
 chainwright/branch-reach-lab, 2 workflows. A worker that may only push a branch reaches:
@@ -33,7 +33,7 @@ chainwright/branch-reach-lab, 2 workflows. A worker that may only push a branch 
       preview.yml › preview, on push to agent/job-1 and a pull request, from the step "npm run build"
 ```
 
-On 62 public repositories of developer-tool companies it found a secret or an identity token within a branch's reach in 15, with no condition in the way. We read one finding from each of the 15 in the workflow file and all were right. In four more it depends on a condition that only a run can decide.
+On 58 public repositories of developer-tool companies, 43 of them from one company, it found a secret or an identity token within a branch's reach in 13, with no condition in the way. We read one finding from each of the 13 in the workflow file and all were right. In four more it depends on a condition that only a run can decide.
 
 ## Which credential you lease matters
 
@@ -47,7 +47,7 @@ On 62 public repositories of developer-tool companies it found a secret or an id
 
 GitHub gives a fork's pull request no secrets and a read-only token. It already treats [Dependabot](https://docs.github.com/en/code-security/dependabot/troubleshooting-dependabot/troubleshooting-dependabot-on-github-actions) as if it came from a fork, and [holds Copilot's workflows](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/configuring-agent-settings) until a person approves them. Your own agents get neither by default.
 
-What we did: a second account with no rights in the repository, a fork under it, and a token for that account on the worker. It pushes to the fork and opens the pull request from there. Expect to approve its first run by hand, and to keep the fork in sync. If a workflow uses `pull_request_target` and fetches the pull request's code, a fork reaches its secrets as well, and the command says so.
+What we did: a second account with no rights in the repository, a fork under it, and a token for that account on the worker. It pushes to the fork and opens the pull request from there. Expect to approve its first run by hand, and to keep the fork in sync. If a workflow uses `pull_request_target` and fetches the pull request's code, a branch and a fork both reach its secrets, and the command says so.
 
 On a new private repository GitHub has workflows for fork pull requests switched off, and sending them secrets is a separate switch, also off. We ran the branch half there with the same result as above, not the fork half.
 

@@ -23,6 +23,7 @@ const git = (...a) => { try { return execFileSync('git', ['-C', root, ...a], { e
 const repo = /[/:]([^/:]+\/[^/]+?)(?:\.git)?$/.exec(git('remote', 'get-url', 'origin'))?.[1]
 const main = args.values.main || git('symbolic-ref', '--short', 'refs/remotes/origin/HEAD').replace(/^origin\//, '') || 'main'
 const files = Object.fromEntries(fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]))
+if (!Object.keys(files).length) { console.error(`No workflow files in ${dir}`); process.exit(2) }
 const r = reach(files, { repo, main, branch: args.values.branch })
 if (args.values.json) { console.log(JSON.stringify({ repo, main, ...r }, null, 2)); process.exit(0) }
 
@@ -40,15 +41,16 @@ const print = (rows) => {
     const jobs = new Map(); for (const f of at) jobs.set(f.job, [...(jobs.get(f.job) || []), f])
     for (const [job, fs_] of [...jobs].slice(0, 3)) {
       const f = fs_[0]
-      console.log(`      ${job}, on ${[...new Set(fs_.map((x) => (x.event === 'push' ? `push to ${x.branch}` : 'a pull request')))].join(' and ')}, from the step "${cut(f.step, 60)}"${f.condition ? `\n        only if: ${cut(f.condition, 110)}` : ''}${f.environment ? `\n        behind the environment ${f.environment}` : ''}`)
+      console.log(`      ${job}, on ${[...new Set(fs_.map((x) => (x.event === 'push' ? `push to ${x.branch}` : x.event === 'pull request' ? 'a pull request' : x.event)))].join(' and ')}, from the step "${cut(f.step, 60)}"${f.condition ? `\n        only if: ${cut(f.condition, 110)}` : ''}${f.environment ? `\n        behind the environment ${f.environment}` : ''}`)
     }
     if (jobs.size > 3) console.log(`      and ${jobs.size - 3} more jobs`)
   }
 }
-console.log(`\n${repo || path.basename(root)}, ${r.workflows} workflows. A worker that may only push a branch reaches:\n`)
-if (open.length) print(open); else console.log('  nothing')
+console.log(`\n${repo || path.basename(root)}, ${r.workflows} workflow${r.workflows === 1 ? '' : 's'}. A worker that may only push a branch reaches:\n`)
+if (open.length) print(open); else console.log(r.elsewhere.length || r.unread.length ? '  nothing in the workflows read' : '  nothing')
 if (closed.length) { console.log('\nBehind an environment. Safe if that environment allows only main or asks a person, open if it has no rule:\n'); print(closed) }
 if (r.forkRisk.length) console.log(`\nThese run on pull_request_target and fetch the pull request's code, so a fork may reach their secrets too:\n  ${r.forkRisk.join('\n  ')}`)
+if (r.elsewhere.length) console.log(`\nCalled from elsewhere, not read. If it runs code from the branch, that code gets what it is given:\n  ${r.elsewhere.join('\n  ')}`)
 if (r.unread.length) console.log(`\nNot read: ${r.unread.join(', ')}`)
 const dark = [...new Set(open.filter((f) => f.event === 'pull request' && f.names.length).map((f) => f.job))]
 if (open.length) console.log(`\nGive the worker a fork instead and this list is empty${r.forkRisk.length ? ', except for the jobs above' : ''}.${dark.length ? ` ${dark.length === 1 ? 'One check would' : `${dark.length} checks would`} then run without a secret: ${dark.slice(0, 6).join(', ')}${dark.length > 6 ? ` and ${dark.length - 6} more` : ''}.` : ''}`)

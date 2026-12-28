@@ -94,3 +94,35 @@ test('which commands read the repository', () => {
   for (const c of yes) assert.ok(runsRepoCode({ run: c }), c)
   for (const c of no) assert.equal(runsRepoCode({ run: c }), null, `${c} → ${JSON.stringify(commands(c))}`)
 })
+
+const HEAD = "steps:\n  - uses: actions/checkout@v4\n    with: { ref: '${{ github.event.pull_request.head.sha }}' }\n  - run: npm test\n    env: { KEY: '${{ secrets.KEY }}' }"
+test('pull_request_target with the branch\'s code hands over its secrets, with main\'s code it does not', () => {
+  assert.deepEqual(names(wf('pull_request_target', HEAD)), ['KEY'])
+  assert.deepEqual(names(wf('pull_request_target', STEPS)), [])
+})
+test('a pull request to another base counts', () => {
+  assert.deepEqual(names(wf('{ pull_request: { branches: [develop] } }', STEPS)), ['KEY'])
+  assert.deepEqual(names(wf('{ pull_request: { branches: [develop] } }', "if: github.base_ref == 'main'\n" + STEPS)), [])
+})
+test('a step that runs only on main is not counted, a step that depends says so', () => {
+  const step = (cond) => `steps:\n  - uses: actions/checkout@v4\n  - run: npm test\n  - run: npm publish\n    if: ${cond}\n    env: { TOKEN: '\${{ secrets.TOKEN }}' }`
+  assert.deepEqual(names(wf('push', step("github.ref == 'refs/heads/main'"))), [])
+  const r = reach({ 'ci.yml': wf('push', 'permissions: { contents: write }\n' + step("steps.x.outputs.go == 'yes'")) }).found
+  assert.deepEqual(r.map((f) => [f.names, f.writes, Boolean(f.condition)]), [[[], ['contents'], false], [['TOKEN'], [], true]])
+})
+test('a job behind a skipped job is skipped, unless it says always()', () => {
+  const two = (cond) => `on: push\njobs:\n  a:\n    if: github.ref == 'refs/heads/main'\n    runs-on: x\n    steps: [{ run: ls }]\n  b:\n    needs: a\n${cond}    runs-on: x\n    ${STEPS.replace(/\n/g, '\n    ')}\n`
+  assert.deepEqual(names(two('')), [])
+  assert.deepEqual(names(two('    if: always()\n')), ['KEY'])
+})
+test('a workflow in another repository is named, with what it is given', () => {
+  const r = reach({ 'ci.yml': 'on: pull_request\njobs:\n  a: { uses: acme/shared/.github/workflows/b.yml@v1, secrets: inherit }\n  b:\n    uses: acme/shared/.github/workflows/c.yml@v1\n    secrets: { T: "${{ secrets.NPM }}" }\n' })
+  assert.deepEqual(r.elsewhere, ['acme/shared/.github/workflows/b.yml@v1, called by ci.yml › a, gets every secret it asks for', 'acme/shared/.github/workflows/c.yml@v1, called by ci.yml › b, gets NPM'])
+})
+test('a GitHub App token minted before the branch\'s code', () => {
+  const app = (use) => `steps:\n  - uses: actions/create-github-app-token@v2\n    id: app\n    with: { private-key: '\${{ secrets.APP }}' }\n  - uses: actions/checkout@v4\n  - run: npm test\n${use}`
+  assert.deepEqual(names(wf('push', app("    env: { GH: '${{ steps.app.outputs.token }}' }"))), ['a GitHub App token'])
+  assert.deepEqual(names(wf('push', app(''))), [])
+})
+test('a token pasted into a command is not printed', () => assert.doesNotMatch(reach({ 'ci.yml': wf('push', "permissions: write-all\nsteps:\n  - uses: actions/checkout@v4\n  - run: npm publish --token npm_A1b2C3d4E5f6G7h8I9j0K1l2M3n4") }).found[0].step, /A1b2/))
+test('steps that are not a list make the file unread', () => assert.deepEqual(reach({ 'ci.yml': 'on: push\njobs: { a: { steps: hello } }' }).unread, ['ci.yml']))
