@@ -6,6 +6,9 @@ import { runsRepoCode } from './runs.mjs'
 
 const SECRET = /secrets\s*(?:\.\s*([A-Za-z_][\w-]*)|\[\s*'([^']+)'\s*\])/g
 const ALL_SECRETS = /toJSON\(\s*secrets\s*\)|secrets\s*\[(?!\s*')/
+// These sign the machine in, and the sign-in is still there when later steps run.
+const SIGNS_IN = /^(?:docker\/login-action|aws-actions\/(?:configure-aws-credentials|amazon-ecr-login)|google-github-actions\/auth|azure\/login|webfactory\/ssh-agent|hashicorp\/vault-action|1password\/load-secrets-action|actions\/checkout)@/i
+
 const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]).map(String)
 export const secretsIn = (v) => {
   const t = ((typeof v === 'string' ? v : JSON.stringify(v ?? '')).match(/\$\{\{[\s\S]*?\}\}/g) || []).join(' ')
@@ -72,7 +75,7 @@ function readJob(job, wf, given) {
   const first = checkout < 0 ? -1 : steps.findIndex((s, i) => i > checkout && runsRepoCode(s))
   if (first < 0) return null
   // From the first step that runs repository code, that code can change what the later steps run.
-  const at = [wf.env, job.env, job.container, job.services, ...steps.slice(first)]
+  const at = [wf.env, job.env, job.container, job.services, ...steps.slice(0, first).filter((s) => SIGNS_IN.test(s.uses || '') && s.with?.['persist-credentials'] !== false), ...steps.slice(first)]
   let names = [...new Set(at.flatMap(secretsIn))]
   if (given) names = names.flatMap((n) => given[n] ?? [])
   const perm = writes(job.permissions ?? wf.permissions)
@@ -112,7 +115,11 @@ export function reach(files, options = {}) {
     if (b) visit(file, wf, 'push', b, [], null)
     if ('pull_request' in on && prToMain(on.pull_request, o)) visit(file, wf, 'pull request', o.branch.name, [], null)
   }
-  return { found, workflows: Object.keys(wfs).length, unread, forkRisk: forkRisk(wfs) }
+  // Someone who can edit workflow files can ask for any secret by name, so list the names in use that no environment holds back.
+  const reached = new Set(found.filter((f) => !f.environment).flatMap((f) => f.names))
+  const named = Object.values(wfs).flatMap((w) => [...secretsIn([w.env ?? null]), ...Object.values(w.jobs).filter((j) => j && !j.environment).flatMap((j) => secretsIn([j.env ?? null, j.steps ?? null, j.secrets ?? null, j.with ?? null, j.container ?? null]))])
+  const ifWorkflows = [...new Set(named)].filter((n) => !reached.has(n)).sort()
+  return { found, ifWorkflows, workflows: Object.keys(wfs).length, unread, forkRisk: forkRisk(wfs) }
 }
 
 // A pull request the worker's branch opens against main, without a person labelling or closing it first.

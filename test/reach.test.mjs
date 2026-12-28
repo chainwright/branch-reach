@@ -49,6 +49,16 @@ test('a secret used only before repository code runs is not counted, a later one
 test('an action from the repository counts, in both spellings', () => {
   for (const at of ['./', '$/']) assert.deepEqual(names(wf('pull_request', `steps:\n  - uses: actions/checkout@v4\n  - uses: ${at}.github/actions/setup\n    with: { token: '\${{ secrets.KEY }}' }`)), ['KEY'])
 })
+test('a sign-in stays on the machine', () => {
+  const s = (w) => `steps:\n  - uses: actions/checkout@v4\n${w}  - uses: docker/login-action@v3\n    with: { password: '\${{ secrets.HUB }}' }\n  - run: npm ci`
+  assert.deepEqual(names(wf('pull_request', s(''))), ['HUB'])
+  assert.deepEqual(names(wf('pull_request', "steps:\n  - uses: actions/checkout@v4\n    with: { token: '${{ secrets.PAT }}' }\n  - run: npm ci")), ['PAT'])
+  assert.deepEqual(names(wf('pull_request', "steps:\n  - uses: actions/checkout@v4\n    with: { token: '${{ secrets.PAT }}', persist-credentials: false }\n  - run: npm ci")), [])
+})
+test('what editing workflows would add', () => {
+  const r = reach({ 'ci.yml': wf('pull_request', STEPS), 'release.yml': wf('workflow_dispatch', STEPS.replaceAll('KEY', 'NPM')), 'prod.yml': wf('workflow_dispatch', 'environment: production\n' + STEPS.replaceAll('KEY', 'PROD')) })
+  assert.deepEqual(r.ifWorkflows, ['NPM'])
+})
 test('job and workflow env, secrets[...] and toJSON(secrets)', () => {
   assert.deepEqual(names(wf('pull_request', "env: { A: '${{ secrets.JOB }}', B: \"${{ secrets['ODD-NAME'] }}\" }\nsteps:\n  - uses: actions/checkout@v4\n  - run: make", "env: { T: '${{ secrets.TOP }}' }\n")), ['TOP', 'JOB', 'ODD-NAME'])
   assert.deepEqual(names(wf('pull_request', "env: { A: '${{ toJSON(secrets) }}' }\nsteps:\n  - uses: actions/checkout@v4\n  - run: make")), ['every secret of the repository'])

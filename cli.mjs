@@ -52,4 +52,4 @@ if (r.forkRisk.length) console.log(`\nThese run on pull_request_target and fetch
 if (r.unread.length) console.log(`\nNot read: ${r.unread.join(', ')}`)
 const dark = [...new Set(open.filter((f) => f.event === 'pull request' && f.names.length).map((f) => f.job))]
 if (open.length) console.log(`\nGive the worker a fork instead and this list is empty${r.forkRisk.length ? ', except for the jobs above' : ''}.${dark.length ? ` ${dark.length === 1 ? 'One check would' : `${dark.length} checks would`} then run without a secret: ${dark.slice(0, 6).join(', ')}${dark.length > 6 ? ` and ${dark.length - 6} more` : ''}.` : ''}`)
-console.log('If the worker can also edit workflow files, it reaches every repository secret that is not behind an environment.\n')
+console.log(`\nThat holds for a credential that cannot change workflow files. With a deploy key, or with workflow permission, the worker can ask for any secret that is not behind an environment${r.ifWorkflows.length ? `. Named in your workflows: ${r.ifWorkflows.join(', ')}` : ''}.\n`)
