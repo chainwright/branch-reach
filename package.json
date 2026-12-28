@@ -1,0 +1,15 @@
+{
+  "name": "branch-reach",
+  "version": "0.1.0",
+  "description": "Which secrets a worker reaches in CI when all it may do is push a branch",
+  "type": "module",
+  "bin": { "branch-reach": "cli.mjs" },
+  "exports": "./reach.mjs",
+  "files": ["cli.mjs", "reach.mjs", "when.mjs", "runs.mjs"],
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "yaml": "2.9.1" },
+  "license": "MIT",
+  "author": "Roman Pryvrotskyi",
+  "repository": "github:chainwright/branch-reach"
+}
